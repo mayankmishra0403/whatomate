@@ -121,24 +121,43 @@ func UserAwareRateLimit(opts RateLimitOpts) fastglue.FastMiddleware {
 // When trustProxy is true, it checks X-Forwarded-For and X-Real-IP headers first.
 func extractClientIP(r *fastglue.Request, trustProxy bool) string {
 	if trustProxy {
-		// X-Forwarded-For may contain a chain: "client, proxy1, proxy2"
+		// Cloudflare sets CF-Connecting-IP itself and overwrites any value the
+		// client sent, so it is the most reliable source behind Cloudflare.
+		if ip := validIP(string(r.RequestCtx.Request.Header.Peek("CF-Connecting-IP"))); ip != "" {
+			return ip
+		}
+		// X-Forwarded-For is "client-supplied..., client, proxy1, ...". The
+		// leftmost entries can be forged by the client, so use the rightmost
+		// one: the address our trusted proxy saw and appended.
 		if xff := string(r.RequestCtx.Request.Header.Peek("X-Forwarded-For")); xff != "" {
-			parts := strings.SplitN(xff, ",", 2)
-			ip := strings.TrimSpace(parts[0])
-			if ip != "" {
-				return ip
+			parts := strings.Split(xff, ",")
+			for i := len(parts) - 1; i >= 0; i-- {
+				if ip := validIP(parts[i]); ip != "" {
+					return ip
+				}
 			}
 		}
-		if realIP := string(r.RequestCtx.Request.Header.Peek("X-Real-IP")); realIP != "" {
-			return strings.TrimSpace(realIP)
+		if ip := validIP(string(r.RequestCtx.Request.Header.Peek("X-Real-IP"))); ip != "" {
+			return ip
 		}
 	}
 
-	// Fall back to RemoteAddr (strip port).
+	// Fall back to the connection's address (strip port).
 	addr := r.RequestCtx.RemoteAddr().String()
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return addr
 	}
 	return host
+}
+
+// validIP returns the trimmed value if it parses as an IP address, else "".
+// Rejecting non-IP values keeps forged headers from minting arbitrary
+// rate-limit keys.
+func validIP(s string) string {
+	s = strings.TrimSpace(s)
+	if net.ParseIP(s) == nil {
+		return ""
+	}
+	return s
 }

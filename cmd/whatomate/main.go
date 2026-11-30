@@ -252,6 +252,7 @@ func runServer(args []string) {
 
 	// Setup middleware (CORS is handled by corsWrapper at fasthttp level)
 	g.Before(middleware.SecurityHeaders())
+	g.Before(middleware.AllowedHosts(middleware.ParseAllowedHosts(cfg.Server.AllowedHosts)))
 	g.Before(middleware.RequestLogger(lo))
 	g.Before(middleware.Recovery(lo))
 	g.Before(middleware.CSRFProtection())
