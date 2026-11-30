@@ -7,6 +7,8 @@ on:
 
 jobs:
   develop-image:
+    # Publishes to the upstream Docker Hub / GHCR images; forks lack those secrets.
+    if: github.repository == 'shridarpatil/whatomate'
     runs-on: ubuntu-latest
     permissions:
       contents: read
