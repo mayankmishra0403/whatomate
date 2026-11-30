@@ -227,6 +227,7 @@ func runServer(args []string) {
 
 	// Initialize CallManager (per-org calling_enabled DB setting controls access)
 	app.CallManager = calling.NewManager(&cfg.Calling, s3Client, db, rdb, waClient, wsHub, assigner, lo)
+	app.CallManager.SetEncryptionKey(cfg.App.EncryptionKey)
 	app.S3Client = s3Client
 	lo.Info("Call manager initialized")
 
@@ -251,6 +252,7 @@ func runServer(args []string) {
 
 	// Setup middleware (CORS is handled by corsWrapper at fasthttp level)
 	g.Before(middleware.SecurityHeaders())
+	g.Before(middleware.AllowedHosts(middleware.ParseAllowedHosts(cfg.Server.AllowedHosts)))
 	g.Before(middleware.RequestLogger(lo))
 	g.Before(middleware.Recovery(lo))
 	g.Before(middleware.CSRFProtection())

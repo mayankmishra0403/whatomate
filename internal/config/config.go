@@ -67,6 +67,7 @@ type ServerConfig struct {
 	WriteTimeout   int    `koanf:"write_timeout"`
 	BasePath       string `koanf:"base_path"`       // Base path for frontend (e.g., "/whatomate" for proxy pass)
 	AllowedOrigins string `koanf:"allowed_origins"` // Comma-separated list of allowed CORS origins
+	AllowedHosts   string `koanf:"allowed_hosts"`   // Comma-separated Host headers to accept; empty = any
 }
 
 type DatabaseConfig struct {

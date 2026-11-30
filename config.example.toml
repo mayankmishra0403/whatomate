@@ -17,6 +17,7 @@ read_timeout = 30
 write_timeout = 30
 base_path = ""  # Set to "/subpath" if behind nginx proxy pass
 allowed_origins = ""  # Comma-separated CORS origins (e.g., "https://app.example.com,https://admin.example.com"). Empty = allow all (dev only).
+allowed_hosts = ""  # Comma-separated Host headers to accept (e.g., "app.example.com"). Blocks direct/preview URLs that bypass your proxy. Empty = any. /health and /ready always allowed.
 
 [database]
 host = "db"  # Use "localhost" for local development
