@@ -233,10 +233,28 @@ func (a *App) executeChatNode(node *ChatNode, ctx *chatNodeCtx) (nodeOutcome, er
 // Config: { "message": "..." } or "text" for compatibility.
 func (a *App) execChatMessage(node *ChatNode, ctx *chatNodeCtx) (nodeOutcome, error) {
 	text := stringFromConfig(node.Config, "message", "text")
-	if text == "" {
+	imageFile := stringFromConfig(node.Config, "image_file")
+	if text == "" && imageFile == "" {
 		return nodeOutcome{outcome: "default"}, nil
 	}
 	text = processTemplate(text, ctx.session.SessionData)
+
+	// Optional image (config "image_file", relative to the media storage
+	// directory) sent with the text as its caption. If the image cannot be
+	// sent, fall back to the plain text so the flow never stalls.
+	if imageFile != "" {
+		err := a.sendAndSaveChatImage(ctx.account, ctx.contact, imageFile, text)
+		if err == nil {
+			a.logSessionMessage(ctx.session.ID, models.DirectionOutgoing, text, node.ID)
+			return nodeOutcome{outcome: "default"}, nil
+		}
+		a.Log.Warn("message node image failed; sending text only",
+			"node", node.ID, "session", ctx.session.ID, "image_file", imageFile, "error", err)
+		if text == "" {
+			return nodeOutcome{outcome: "default"}, nil
+		}
+	}
+
 	if err := a.sendAndSaveTextMessage(ctx.account, ctx.contact, text); err != nil {
 		return nodeOutcome{}, fmt.Errorf("send message: %w", err)
 	}

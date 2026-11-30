@@ -1,12 +1,19 @@
 package handlers
 
 import (
+	"context"
+	"time"
+
 	"github.com/google/uuid"
 	"github.com/shridarpatil/whatomate/internal/models"
 	"github.com/shridarpatil/whatomate/pkg/whatsapp"
 	"github.com/valyala/fasthttp"
 	"github.com/zerodha/fastglue"
 )
+
+// metaCallAPITimeout bounds the Meta calling API requests made directly from
+// these handlers.
+const metaCallAPITimeout = 15 * time.Second
 
 // InitiateOutgoingCall handles POST /api/calls/outgoing
 // Lets an agent start a voice call to a WhatsApp consumer.
@@ -42,6 +49,7 @@ func (a *App) InitiateOutgoingCall(r *fastglue.Request) error {
 		First(&account).Error; err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusNotFound, "WhatsApp account not found", nil, "")
 	}
+	a.decryptAccountSecrets(&account)
 
 	// Look up contact by ID
 	contactID, parseErr := uuid.Parse(req.ContactID)
@@ -147,11 +155,13 @@ func (a *App) SendCallPermissionRequest(r *fastglue.Request) error {
 		First(&account).Error; err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusNotFound, "WhatsApp account not found", nil, "")
 	}
+	a.decryptAccountSecrets(&account)
 
 	waAccount := account.ToWAAccount()
 
 	// Send permission request via WhatsApp Messages API
-	ctx := r.RequestCtx
+	ctx, cancel := context.WithTimeout(context.Background(), metaCallAPITimeout)
+	defer cancel()
 	rcpt := whatsapp.Recipient{Phone: contact.PhoneNumber, BSUID: contact.BSUID}
 	messageID, err := a.WhatsApp.SendCallPermissionRequest(ctx, waAccount, rcpt, "")
 	if err != nil {
@@ -239,11 +249,13 @@ func (a *App) GetCallPermission(r *fastglue.Request) error {
 	if err := a.DB.Where("organization_id = ? AND name = ?", orgID, accountName).First(&account).Error; err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusNotFound, "WhatsApp account not found", nil, "")
 	}
+	a.decryptAccountSecrets(&account)
 
 	waAccount := account.ToWAAccount()
 
 	// Check permission via WhatsApp API
-	ctx := r.RequestCtx
+	ctx, cancel := context.WithTimeout(context.Background(), metaCallAPITimeout)
+	defer cancel()
 	status, err := a.WhatsApp.GetCallPermission(ctx, waAccount, contact.PhoneNumber)
 	if err != nil {
 		a.Log.Error("Failed to check call permission via API", "error", err, "phone", contact.PhoneNumber)

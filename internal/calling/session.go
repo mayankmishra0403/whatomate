@@ -200,6 +200,16 @@ type Manager struct {
 	s3       *storage.S3Client // nil when recording is disabled
 	redis    *redis.Client
 	assigner *assignment.Assigner
+
+	// encryptionKey decrypts WhatsApp access tokens loaded straight from the
+	// DB (tokens are stored encrypted). Set via SetEncryptionKey.
+	encryptionKey string
+}
+
+// SetEncryptionKey sets the key used to decrypt account access tokens that
+// the manager loads from the database itself.
+func (m *Manager) SetEncryptionKey(key string) {
+	m.encryptionKey = key
 }
 
 // NewManager creates a new call session manager
@@ -579,6 +589,7 @@ func (m *Manager) terminateCallBySession(session *CallSession) {
 		m.log.Error("Failed to look up account for call termination", "error", err, "call_id", session.ID)
 		return
 	}
+	account.DecryptSecrets(m.encryptionKey)
 	waAccount := account.ToWAAccount()
 	if waAccount.AccessToken != "" {
 		m.terminateCall(session, waAccount)
